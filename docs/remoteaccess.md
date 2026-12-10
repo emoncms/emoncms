@@ -29,6 +29,20 @@ Reach your emonPi or emonBase from outside your home network, for example to vie
 
    ![Wormhole](img/dataplicity/6-dataplicity.png)
 
+### The device is online but I cannot see current readings
+
+If Emoncms opens but the graph has stopped updating, go to **Setup > Inputs**. Check when the affected input last received a sample. If samples are arriving, check which feed the graph uses and when that feed last updated. If the input is stale too, follow [Inputs or feeds not updating](troubleshooting.md#inputs-or-feeds-not-updating).
+
+If the Wormhole URL will not open Emoncms, run this check in the device's remote terminal. It requests the local home page on port 80 and prints the HTTP status.
+
+```sh
+curl --max-time 5 -sS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1/
+```
+
+- A connection error or timeout means the request did not complete. Check that the local web service is running and listening on port 80.
+- A local HTTP error such as `500` means the web service answered with an error. Start with its error log.
+- If the local check returns `200` or a redirect but the Wormhole URL still fails, include the local status and the remote browser error when asking for help.
+
 For help, post on the [community forum](https://community.openenergymonitor.org) with the `dataplicity` tag.
 
 ## Open source alternatives
