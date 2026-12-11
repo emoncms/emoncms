@@ -55,15 +55,21 @@ load_js("Lib/js/vue.global.prod-3.5.22.min.js");
             <tbody>
                 <template v-for="group in groups" :key="group.dir">
                 <tr class="cmp-group"><td colspan="7">{{ group.dir }}<span class="cmp-group-count">{{ group.items.length }}</span></td></tr>
-                <tr v-for="{ key, item } in group.items" :key="key">
+                <tr v-for="{ key, item, revisionUrl } in group.items" :key="key">
                     <td>
                         <div class="col-primary cmp-name" :title="item.path">{{ item.name }}</div>
                     </td>
                     <td>
                         <a class="badge px-2 cmp-proto" :class="protocolClass(item.url)" :href="repoLink(item.url)" :title="item.url + '\n' + protocolNote(item.url)" target="_blank" rel="noopener"><span>{{ protocol(item.url) || 'git' }}</span><span class="svg-icon-link"></span></a>
                     </td>
-                    <td class="col-secondary">{{ item.version }}</td>
-                    <td class="cmp-describe">{{ item.describe }}</td>
+                    <td class="col-secondary">
+                        <a v-if="item.version && revisionUrl" :href="revisionUrl" target="_blank" rel="noopener">{{ item.version }}</a>
+                        <span v-else>{{ item.version }}</span>
+                    </td>
+                    <td class="cmp-describe">
+                        <a v-if="item.describe && revisionUrl" :href="revisionUrl" target="_blank" rel="noopener">{{ item.describe }}</a>
+                        <span v-else>{{ item.describe }}</span>
+                    </td>
                     <td>
                         <span v-if="item.local_changes!=''" :title="item.local_changes" class="badge bg-danger"><?php echo tr('Yes'); ?></span>
                         <span class="badge bg-success" v-else><?php echo tr('No'); ?></span>
@@ -107,7 +113,7 @@ var app = Vue.createApp({
                     by_dir[dir] = { dir: dir, items: [] };
                     groups.push(by_dir[dir]);
                 }
-                by_dir[dir].items.push({ key: key, item: item });
+                by_dir[dir].items.push({ key: key, item: item, revisionUrl: this.revisionLink(item) });
             }
             return groups;
         }
@@ -133,6 +139,11 @@ var app = Vue.createApp({
         repoLink: function(url) {
             var m = (url || "").match(/github\.com[:\/](.+?)(\.git)?$/);
             return m ? "https://github.com/" + m[1] : url;
+        },
+        revisionLink: function(item) {
+            const remote = (item.url || "").match(/^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i);
+            if (!remote || !/^[a-f0-9]{40}$/i.test(item.revision || "")) return "";
+            return "https://github.com/" + remote[1] + "/commit/" + item.revision;
         },
         switch_branch: function(name) {
             console.log("switch_branch: "+name+" "+components[name].branch)
