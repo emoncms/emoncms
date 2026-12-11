@@ -7,10 +7,27 @@ class FakeApikeyRedis
 {
     public array $keys = [];
 
-    public function exists($key) { return isset($this->keys[$key]); }
-    public function get($key) { return $this->keys[$key] ?? false; }
-    public function set($key, $value) { $this->keys[$key] = $value; return true; }
-    public function del($key) { unset($this->keys[$key]); return 1; }
+    public function exists($key)
+    {
+        return isset($this->keys[$key]);
+    }
+
+    public function get($key)
+    {
+        return $this->keys[$key] ?? false;
+    }
+
+    public function set($key, $value)
+    {
+        $this->keys[$key] = $value;
+        return true;
+    }
+
+    public function del($key)
+    {
+        unset($this->keys[$key]);
+        return 1;
+    }
 }
 
 /**
