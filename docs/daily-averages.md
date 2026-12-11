@@ -1,6 +1,6 @@
 # Averages
 
-The graph view calculates hourly, daily, weekly and monthly averages of any feed, such as power, temperature or humidity. Daily, weekly and monthly periods follow your timezone.
+The graph view calculates hourly, daily, weekly and monthly averages of any feed, such as power, temperature or humidity. Daily, weekly and monthly periods follow your timezone. When you request a single public feed through the data API while signed out, the periods follow the feed owner’s timezone unless you supply a timezone in the request.
 
 Each value is the mean from its timestamp to the next. The timestamp marks the start of the period.
 

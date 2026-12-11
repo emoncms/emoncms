@@ -179,6 +179,13 @@ function feed_controller()
                         // if public or belongs to user
                         if ($f['public'] || ($session['userid']>0 && $f['userid']==$session['userid'] && $session['read']))
                         {
+                            // An anonymous single-feed request has one unambiguous data owner.
+                            if (!$session['userid'] && count($feedids) == 1 && !isset($_GET['timezone'])) {
+                                $owner_timezone = $user->get_timezone($f['userid']);
+                                if ($owner_timezone && !is_numeric($owner_timezone) && @timezone_open($owner_timezone)) {
+                                    $timezone = $owner_timezone;
+                                }
+                            }
                             $results[$index] = array('feedid'=>$feedid);
                             if (!isset($_GET['split'])) {
 
