@@ -615,31 +615,35 @@ class User
         $result = $this->is_valid_username($username);
         if (!$result['success']) return $result;
 
-        $stmt = $this->mysqli->prepare("SELECT id,password,salt,apikey_write,apikey_read FROM users WHERE username=?");
+        // SELECT * as the access column may be missing before a database update
+        $stmt = $this->mysqli->prepare("SELECT * FROM users WHERE username=?");
         $stmt->bind_param("s",$username);
         $stmt->execute();
-        //$result = $stmt->get_result();
-        //$userData = $result->fetch_object();
-        //$stmt->close();
-        
-        $stmt->bind_result($userData_id,$userData_password,$userData_salt,$userData_apikey_write,$userData_apikey_read);
-        $result = $stmt->fetch();
+        $userData = $stmt->get_result()->fetch_object();
         $stmt->close();
         
-        if (!$result) {
+        if (!$userData) {
             $ip_address = get_client_ip_env();
             $this->log->error("get_apikeys_from_login: Incorrect authentication:$username ip:$ip_address");
             return array('success'=>false, 'message'=>tr("Incorrect authentication"));
         }
        
-        if (!verify_password($password, $userData_password, $userData_salt)) {
+        if (!verify_password($password, $userData->password, $userData->salt)) {
             return array('success'=>false, 'message'=>tr("Incorrect authentication"));
         } else {
             // Upgrade here too: an account driven only through this API would
             // otherwise never pass through login() and never migrate
-            $this->upgrade_password_hash($userData_id, $password, $userData_password);
+            $this->upgrade_password_hash($userData->id, $password, $userData->password);
 
-            return array('success'=>true, 'userid'=>$userData_id, 'apikey_write'=>$userData_apikey_write, 'apikey_read'=>$userData_apikey_read);
+            if ($denied = $this->account_session_denied($userData)) {
+                return array('success'=>false, 'message'=>$denied['message']);
+            }
+
+            $result = array('success'=>true, 'userid'=>$userData->id);
+            // Write key is only returned to accounts with write access
+            if ($this->user_access_level($userData)>1) $result['apikey_write'] = $userData->apikey_write;
+            $result['apikey_read'] = $userData->apikey_read;
+            return $result;
         }
     }
 

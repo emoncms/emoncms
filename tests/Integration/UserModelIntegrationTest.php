@@ -291,6 +291,36 @@ class UserModelIntegrationTest extends TestCase
         $this->assertFalse($auth['success']);
     }
 
+    /**
+ * @test 
+*/
+    public function get_apikeys_from_login_omits_write_key_for_read_only_account(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $this->user->set_access($reg['userid'], 1);
+
+        $auth = $this->user->get_apikeys_from_login($username, 'Correct1!');
+        $this->assertTrue($auth['success']);
+        $this->assertSame($reg['apikey_read'], $auth['apikey_read']);
+        $this->assertArrayNotHasKey('apikey_write', $auth);
+    }
+
+    /**
+ * @test 
+*/
+    public function get_apikeys_from_login_refuses_disabled_account(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $this->user->set_access($reg['userid'], 0);
+
+        $auth = $this->user->get_apikeys_from_login($username, 'Correct1!');
+        $this->assertFalse($auth['success']);
+        $this->assertArrayNotHasKey('apikey_read', $auth);
+        $this->assertArrayNotHasKey('apikey_write', $auth);
+    }
+
     // -------------------------------------------------------------------------
     // apikey_session()
     // -------------------------------------------------------------------------
