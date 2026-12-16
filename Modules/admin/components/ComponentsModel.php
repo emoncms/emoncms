@@ -99,6 +99,7 @@ class ComponentsModel
         if ($git_info) {
             foreach ($components as $name => $component) {
                 $path = $component["path"];
+                $components[$name]["revision"] = $this->exec_git($path, "rev-parse --verify HEAD");
                 $components[$name]["describe"] = $this->git_describe($path);
                 $components[$name]["branch"] = str_replace("* ", "", $this->git_abbrev_ref($path));
                 $components[$name]["local_changes"] = $this->git_local_changes($path);
