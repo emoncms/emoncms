@@ -598,13 +598,18 @@ var process_vue = Vue.createApp({
             var decoded_process_list = process_api.decode(raw_process_list);
             if (decoded_process_list.length == 0) return "";
 
+            // The result is inserted as html. Titles hold process arguments and
+            // feed names, which on a public feed list belong to another user.
+            const escape_html = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
             var out = [];
             // create coloured link or span for each process 
             for (let b of this.getBadges(decoded_process_list, input)) {
                 let markup = []
-                markup.push(b.href ? '<a target="_blank" href="' + b.href + '"' : '<span')
-                markup.push(' class="badge ' + b.cssClass + '" title="' + b.title + '">')
-                markup.push((b.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+                markup.push(b.href ? '<a target="_blank" href="' + escape_html(b.href) + '"' : '<span')
+                markup.push(' class="badge ' + b.cssClass + '" title="' + escape_html(b.title) + '">')
+                markup.push(escape_html(b.text))
                 markup.push(b.href ? '</a> ' : '</span> ')
                 out.push(markup.join(''));
             }
