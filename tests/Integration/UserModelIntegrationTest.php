@@ -212,6 +212,56 @@ class UserModelIntegrationTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // verify_email()
+    // -------------------------------------------------------------------------
+
+    // Stores a key made for the account's current address, as the email does
+    private function storeVerificationKey(int $userid): string
+    {
+        $create = new ReflectionMethod(User::class, 'create_verification_key');
+        $key = $create->invoke($this->user, $this->user->get_email($userid));
+        $stmt = static::$mysqli->prepare("UPDATE users SET verification_key=?, email_verified=0 WHERE id=?");
+        $stmt->bind_param("si", $key, $userid);
+        $stmt->execute();
+        $stmt->close();
+        return $key;
+    }
+
+    private function emailVerified(int $userid): int
+    {
+        return (int) static::$mysqli->query("SELECT email_verified FROM users WHERE id=$userid")->fetch_object()->email_verified;
+    }
+
+    /**
+     * @test
+     */
+    public function verify_email_accepts_the_key_sent_to_the_current_address(): void
+    {
+        $reg = $this->registerTestUser($this->uniqueUsername());
+        $key = $this->storeVerificationKey($reg['userid']);
+
+        $this->assertTrue($this->user->verify_email($key)['success']);
+        $this->assertSame(1, $this->emailVerified($reg['userid']));
+        $this->assertSame('Email already verified', $this->user->verify_email($key)['message']);
+    }
+
+    /**
+     * @test
+     */
+    public function verify_email_refuses_a_key_sent_to_a_previous_address(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $key = $this->storeVerificationKey($reg['userid']);
+
+        $result = $this->user->change_email($reg['userid'], $username . '.victim@example.test', 'Correct1!');
+        $this->assertTrue($result['success'], $result['message'] ?? '');
+
+        $this->assertFalse($this->user->verify_email($key)['success']);
+        $this->assertSame(0, $this->emailVerified($reg['userid']));
+    }
+
+    // -------------------------------------------------------------------------
     // change_email()
     // -------------------------------------------------------------------------
 
