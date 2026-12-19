@@ -23,8 +23,26 @@ final class RouteQueryTest extends TestCase
             var_export($root, true),
             var_export(json_encode($queries), true)
         );
-        $output = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code));
+        $output = $this->runPhp($code);
         return json_decode((string) $output, true);
+    }
+
+    /**
+     * Runs $code in a fresh PHP process and returns its stdout and stderr.
+     *
+     * The command is passed as an argument array so the quoting of the code
+     * itself survives on every platform: a hand-built shell_exec string breaks
+     * the double quotes inside -r code on Windows.
+     */
+    private function runPhp(string $code): string
+    {
+        $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return $stdout . $stderr;
     }
 
     #[Test]

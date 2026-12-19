@@ -10,8 +10,26 @@ final class TranslationTest extends TestCase
     {
         $root = var_export(dirname(__DIR__, 2), true);
         $script = 'define("EMONCMS_EXEC", 1); chdir('.$root.'); require "core.php"; '.$code;
-        $output = shell_exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($script));
+        $output = $this->runPhp($script);
         return json_decode((string) $output, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Runs $code in a fresh PHP process and returns its stdout and stderr.
+     *
+     * The command is passed as an argument array so the quoting of the code
+     * itself survives on every platform: a hand-built shell_exec string breaks
+     * the double quotes inside -r code on Windows.
+     */
+    private function runPhp(string $code): string
+    {
+        $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return $stdout . $stderr;
     }
 
     #[Test]
