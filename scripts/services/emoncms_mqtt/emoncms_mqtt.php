@@ -155,7 +155,7 @@
         
         try {
             $mqtt_client->loop();
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             if ($connected) $log->error($e);
         }
 
@@ -189,7 +189,7 @@
                 $mqtt_client->connect($settings['mqtt']['host'], $settings['mqtt']['port'], 5);
                 // moved subscribe to onConnect callback
 
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 $log->error($e);
                 $subscribed = 0;
             }
@@ -230,7 +230,7 @@
                     throw new Exception("Connection lost");
                 }
                 $result->close();
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 $log->warn("MySQL connection lost, attempting to reconnect and reload objects");
                 $mysqli->close();
                 $mysqli_connected = false;
@@ -483,7 +483,7 @@
 
             foreach ($tmp as $i) $process->input($time,$i['value'],$i['processList'],$i['opt']);
 
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $log->error($e);
         }
     }
