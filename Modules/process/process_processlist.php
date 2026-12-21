@@ -1304,11 +1304,28 @@ class Process_ProcessList
         return $value;
     }
 
+    // Last time and value stored by a process in redis, null if missing or not numeric
+    private function get_last_state($key)
+    {
+        global $redis;
+        if (!$redis->exists($key)) {
+            return null;
+        }
+        $last = $redis->hmget($key, array('time', 'value'));
+        if (!is_numeric($last['time']) || !is_numeric($last['value'])) {
+            return null;
+        }
+        return array('time' => (int) $last['time'], 'value' => (float) $last['value']);
+    }
+
     public function kwh_to_kwhd($feedid, $time_now, $value)
     {
         global $redis;
         if (!$redis) {
             return $value; // return if redis is not available
+        }
+        if (!is_numeric($value)) {
+            return null;
         }
 
         $currentkwhd = $this->feed->get_timevalue($feedid);
@@ -1323,8 +1340,8 @@ class Process_ProcessList
         $current_slot = $this->getstartday($time_now);
         $last_slot = $this->getstartday($last_time);
 
-        if ($redis->exists("process:kwhtokwhd:$feedid")) {
-            $lastkwhvalue = $redis->hmget("process:kwhtokwhd:$feedid", array('time', 'value'));
+        $lastkwhvalue = $this->get_last_state("process:kwhtokwhd:$feedid");
+        if ($lastkwhvalue !== null) {
             $kwhinc = $value - $lastkwhvalue['value'];
 
             // kwh values should always be increasing so ignore ones that are less
@@ -1394,9 +1411,13 @@ class Process_ProcessList
         if (!$redis) {
             return $value; // return if redis is not available
         }
+        if (!is_numeric($value)) {
+            return null;
+        }
 
-        if ($redis->exists("process:ratechange:$feedid")) {
-            $lastvalue = $redis->hmget("process:ratechange:$feedid", array('time', 'value'));
+        $ratechange = null;
+        $lastvalue = $this->get_last_state("process:ratechange:$feedid");
+        if ($lastvalue !== null) {
             $ratechange = $value - $lastvalue['value'];
             $this->feed->post($feedid, $time, $time, $ratechange);
         }
@@ -1503,10 +1524,13 @@ class Process_ProcessList
         if (!$redis) {
             return $value; // return if redis is not available
         }
+        if (!is_numeric($value)) {
+            return null;
+        }
 
         $power = 0;
-        if ($redis->exists("process:kwhtopower:$feedid")) {
-            $lastvalue = $redis->hmget("process:kwhtopower:$feedid", array('time', 'value'));
+        $lastvalue = $this->get_last_state("process:kwhtopower:$feedid");
+        if ($lastvalue !== null) {
             $kwhinc = $value - $lastvalue['value'];
             $joules = $kwhinc * 3600000.0;
             $timeelapsed = ($time - $lastvalue['time']);
@@ -1649,9 +1673,12 @@ class Process_ProcessList
         if (!$redis) {
             return $value; // return if redis is not available
         }
+        if (!is_numeric($value)) {
+            return null;
+        }
 
-        if ($redis->exists("process:whaccumulator:$feedid")) {
-            $last_input = $redis->hmget("process:whaccumulator:$feedid", array('time', 'value'));
+        $last_input = $this->get_last_state("process:whaccumulator:$feedid");
+        if ($last_input !== null) {
 
             $last_feed = $this->feed->get_timevalue($feedid);
             if ($last_feed === null) {
@@ -1688,9 +1715,12 @@ class Process_ProcessList
         if (!$redis) {
             return $value; // return if redis is not available
         }
+        if (!is_numeric($value)) {
+            return null;
+        }
 
-        if ($redis->exists("process:kwhaccumulator:$feedid")) {
-            $last_input = $redis->hmget("process:kwhaccumulator:$feedid", array('time', 'value'));
+        $last_input = $this->get_last_state("process:kwhaccumulator:$feedid");
+        if ($last_input !== null) {
 
             $last_feed = $this->feed->get_timevalue($feedid);
             if ($last_feed === null) {
