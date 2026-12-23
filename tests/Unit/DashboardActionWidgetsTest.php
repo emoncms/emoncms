@@ -21,18 +21,59 @@ final class DashboardActionWidgetsTest extends TestCase
     {
         self::$root = dirname(__DIR__, 2);
 
+        // The dashboard module is a separate install: the core checkout alone
+        // has nothing to load.
+        if (!is_dir(self::$root . '/Modules/dashboard')) {
+            self::markTestSkipped('The dashboard module is not installed');
+        }
+
         // A Modules directory containing only the dashboard module, so the
-        // loader does not pull in widgets that expect a database.
+        // loader does not pull in widgets that expect a database. The module
+        // is copied rather than linked so the sandbox also works on platforms
+        // without symlinks.
         self::$sandbox = sys_get_temp_dir() . '/emoncms_widget_test_' . getmypid();
-        @mkdir(self::$sandbox . '/Modules', 0777, true);
-        @symlink(self::$root . '/Modules/dashboard', self::$sandbox . '/Modules/dashboard');
+        self::copyDirectory(self::$root . '/Modules/dashboard', self::$sandbox . '/Modules/dashboard');
     }
 
     public static function tearDownAfterClass(): void
     {
-        @unlink(self::$sandbox . '/Modules/dashboard');
-        @rmdir(self::$sandbox . '/Modules');
-        @rmdir(self::$sandbox);
+        self::removeDirectory(self::$sandbox);
+    }
+
+    private static function copyDirectory(string $from, string $to): void
+    {
+        @mkdir($to, 0777, true);
+        foreach (scandir($from) as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $src = $from . '/' . $entry;
+            $dst = $to . '/' . $entry;
+            if (is_dir($src)) {
+                self::copyDirectory($src, $dst);
+            } else {
+                copy($src, $dst);
+            }
+        }
+    }
+
+    private static function removeDirectory(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        foreach (scandir($dir) as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            if (is_dir($path)) {
+                self::removeDirectory($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        @rmdir($dir);
     }
 
     /**
@@ -53,9 +94,27 @@ final class DashboardActionWidgetsTest extends TestCase
             var_export(self::$root . '/Modules/dashboard/Views/loadwidgets.php', true)
         );
 
-        $output = shell_exec(escapeshellcmd(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+        $output = $this->runPhp($code);
         $this->assertIsString($output);
         return $output;
+    }
+
+    /**
+     * Runs $code in a fresh PHP process and returns its stdout and stderr.
+     *
+     * The command is passed as an argument array so the quoting of the code
+     * itself survives on every platform: a hand-built shell_exec string breaks
+     * the double quotes inside -r code on Windows.
+     */
+    private function runPhp(string $code): string
+    {
+        $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return $stdout . $stderr;
     }
 
     #[Test]
