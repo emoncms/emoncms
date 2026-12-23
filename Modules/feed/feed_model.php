@@ -1328,6 +1328,10 @@ class Feed
         $userid = (int) $userid;
         $id = (int) $id;
 
+        if (!$this->access($userid, $id)) {
+            return array('success'=>false, 'message'=>'Feed does not exist');
+        }
+
         $result = $process_class->validate_processlist($userid, $id, $processlist, 1); // 1 = feed context
         if (!$result['success']) return $result;
         $processlist_out = $result['processlist'];
