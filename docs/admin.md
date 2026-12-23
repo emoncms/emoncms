@@ -31,6 +31,8 @@ The **Update Log** shows progress.
 
 **Components** lists Emoncms and each module with its version and branch. Update one component, update all, or switch branch.
 
+Where available, **Version** and **Describe** link to the GitHub commit checked out when the page loaded. Refresh the page after an update or branch change. The links do not show uncommitted edits.
+
 ## Serial Config
 
 **Serial Config** opens a serial console to hardware such as the emonTx4. emonHub must be stopped while it is in use. Click **Stop EmonHub** first and **Start EmonHub** when you finish.
