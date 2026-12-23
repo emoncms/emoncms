@@ -411,7 +411,7 @@ class User
         if ($email_verified) return array('success'=>true, 'message'=>tr("Email verification email sent, please check your inbox"));
         
         // Create new verification key
-        $verification_key = generate_secure_key(32);
+        $verification_key = $this->create_verification_key($email);
         // Save new verification key
         $stmt = $this->mysqli->prepare("UPDATE users SET verification_key=? WHERE id=?");
         $stmt->bind_param("si",$verification_key,$id);
@@ -437,15 +437,33 @@ class User
         return array('success'=>true, 'message'=>tr("Email verification email sent, please check your inbox"));
     }
     
+    /**
+     * A verification key only proves control of the address it was emailed to,
+     * so the address is part of it: 32 random hex characters, then 32 from a
+     * hash of those and the address. The key held for an account then stops
+     * working when the address changes, whichever code changed it.
+     */
+    private function create_verification_key($email)
+    {
+        $random = generate_secure_key(16);
+        return $random.substr(hash('sha256', $random.$email), 0, 32);
+    }
+
+    private function verification_key_matches_email($verification_key, $email)
+    {
+        $random = substr($verification_key, 0, 32);
+        return hash_equals($random.substr(hash('sha256', $random.$email), 0, 32), $verification_key);
+    }
+
     public function verify_email($verification_key)
     {
         if (strlen($verification_key)!=64) return array('success'=>false, 'message'=>tr("Invalid verification key"));
         if (!ctype_xdigit($verification_key)) return array('success'=>false, 'message'=>tr("Invalid verification key"));
         
-        $stmt = $this->mysqli->prepare("SELECT id,email_verified FROM users WHERE verification_key=?");
+        $stmt = $this->mysqli->prepare("SELECT id,email,email_verified FROM users WHERE verification_key=?");
         $stmt->bind_param("s",$verification_key);
         $stmt->execute();
-        $stmt->bind_result($id,$email_verified);
+        $stmt->bind_result($id,$email,$email_verified);
         $result = $stmt->fetch();
         $stmt->close();
         $userid = (int) $id;
@@ -453,14 +471,20 @@ class User
         // Exit if verification key is invalid or user does not exist, normalize to same message as already verified to prevent enumeration
         if (!$result || $userid<1) return array('success'=>false, 'message'=>tr("Invalid verification key"));
         
+        // Exit if the key was sent to an address the account no longer has
+        if (!$this->verification_key_matches_email($verification_key, $email)) return array('success'=>false, 'message'=>tr("Invalid verification key"));
+
         // If email is already verified then exit with error
         if ($email_verified) return array('success'=>false, 'message'=>tr("Email already verified"));
 
         // Else if we are here: verification key is valid, email is not yet verified, so verify email
-        $stmt = $this->mysqli->prepare("UPDATE users SET email_verified='1' WHERE id=?");
-        $stmt->bind_param("i",$userid);
+        // The address is matched again in case it was changed since the select above
+        $stmt = $this->mysqli->prepare("UPDATE users SET email_verified='1' WHERE id=? AND email=?");
+        $stmt->bind_param("is",$userid,$email);
         $stmt->execute();
+        $updated = $stmt->affected_rows;
         $stmt->close();
+        if ($updated < 1) return array('success'=>false, 'message'=>tr("Invalid verification key"));
 
         // Return success message
         return array('success'=>true, 'message'=>"Email verified", "userid"=>$id);
@@ -615,31 +639,35 @@ class User
         $result = $this->is_valid_username($username);
         if (!$result['success']) return $result;
 
-        $stmt = $this->mysqli->prepare("SELECT id,password,salt,apikey_write,apikey_read FROM users WHERE username=?");
+        // SELECT * as the access column may be missing before a database update
+        $stmt = $this->mysqli->prepare("SELECT * FROM users WHERE username=?");
         $stmt->bind_param("s",$username);
         $stmt->execute();
-        //$result = $stmt->get_result();
-        //$userData = $result->fetch_object();
-        //$stmt->close();
-        
-        $stmt->bind_result($userData_id,$userData_password,$userData_salt,$userData_apikey_write,$userData_apikey_read);
-        $result = $stmt->fetch();
+        $userData = $stmt->get_result()->fetch_object();
         $stmt->close();
         
-        if (!$result) {
+        if (!$userData) {
             $ip_address = get_client_ip_env();
             $this->log->error("get_apikeys_from_login: Incorrect authentication:$username ip:$ip_address");
             return array('success'=>false, 'message'=>tr("Incorrect authentication"));
         }
        
-        if (!verify_password($password, $userData_password, $userData_salt)) {
+        if (!verify_password($password, $userData->password, $userData->salt)) {
             return array('success'=>false, 'message'=>tr("Incorrect authentication"));
         } else {
             // Upgrade here too: an account driven only through this API would
             // otherwise never pass through login() and never migrate
-            $this->upgrade_password_hash($userData_id, $password, $userData_password);
+            $this->upgrade_password_hash($userData->id, $password, $userData->password);
 
-            return array('success'=>true, 'userid'=>$userData_id, 'apikey_write'=>$userData_apikey_write, 'apikey_read'=>$userData_apikey_read);
+            if ($denied = $this->account_session_denied($userData)) {
+                return array('success'=>false, 'message'=>$denied['message']);
+            }
+
+            $result = array('success'=>true, 'userid'=>$userData->id);
+            // Write key is only returned to accounts with write access
+            if ($this->user_access_level($userData)>1) $result['apikey_write'] = $userData->apikey_write;
+            $result['apikey_read'] = $userData->apikey_read;
+            return $result;
         }
     }
 

@@ -59,8 +59,8 @@ ExecStartPre=/bin/chmod 666 ${LOG_PATH}/emoncms.log
 
 # Restart script if stopped on a failure. Will not restart if not configured correctly
 Restart=on-failure
-# Wait 60s before restart
-RestartSec=60
+# Wait 10s before restart
+RestartSec=10
 
 # Tag things in the log
 # If you want to use the journal instead of the file above, uncomment SyslogIdentifier below

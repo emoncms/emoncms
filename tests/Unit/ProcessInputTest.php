@@ -607,6 +607,35 @@ class ProcessInputTest extends TestCase
         $this->assertSame(['success' => false, 'message' => 'Invalid feed'], $result);
     }
 
+    public static function stored_arg_cases(): array
+    {
+        return [
+            'feed id' => ['process__log_to_feed', '5,1:6', 0, '1:5'],
+            'source feed id' => ['process__source_feed_data_time', '5,53:6', 1, '53:5'],
+            'markup in feed id' => ['process__source_feed_data_time', '5"><b>', 1, '53:5'],
+            'input id' => ['process__add_input', '5,1:6', 0, '11:5'],
+            'unused arg' => ['process__allowpositive', '0,1:6', 0, '24:0'],
+        ];
+    }
+
+    /**
+     * Args are stored in a string separated by , and : so only the checked
+     * value may be stored.
+     *
+     * @dataProvider stored_arg_cases
+     */
+    public function test_validate_stores_the_checked_arg(string $fn, string $arg, int $context, string $expected): void
+    {
+        $result = $this->validate([['fn' => $fn, 'args' => [$arg]]], $context);
+        $this->assertSame(['success' => true, 'processlist' => $expected], $result);
+    }
+
+    public function test_validate_checks_args_sent_with_named_keys(): void
+    {
+        $result = $this->validate([['fn' => 'process__allowpositive', 'args' => ['x' => '0,1:6']]]);
+        $this->assertSame(['success' => true, 'processlist' => '24:0'], $result);
+    }
+
     public function test_validate_rejects_input_only_process_for_virtual_feed(): void
     {
         $result = $this->validate([['fn' => 'process__log_to_feed', 'args' => ['5']]], 1);

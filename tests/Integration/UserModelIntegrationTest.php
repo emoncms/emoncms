@@ -7,10 +7,27 @@ class FakeApikeyRedis
 {
     public array $keys = [];
 
-    public function exists($key) { return isset($this->keys[$key]); }
-    public function get($key) { return $this->keys[$key] ?? false; }
-    public function set($key, $value) { $this->keys[$key] = $value; return true; }
-    public function del($key) { unset($this->keys[$key]); return 1; }
+    public function exists($key)
+    {
+        return isset($this->keys[$key]);
+    }
+
+    public function get($key)
+    {
+        return $this->keys[$key] ?? false;
+    }
+
+    public function set($key, $value)
+    {
+        $this->keys[$key] = $value;
+        return true;
+    }
+
+    public function del($key)
+    {
+        unset($this->keys[$key]);
+        return 1;
+    }
 }
 
 /**
@@ -212,6 +229,56 @@ class UserModelIntegrationTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // verify_email()
+    // -------------------------------------------------------------------------
+
+    // Stores a key made for the account's current address, as the email does
+    private function storeVerificationKey(int $userid): string
+    {
+        $create = new ReflectionMethod(User::class, 'create_verification_key');
+        $key = $create->invoke($this->user, $this->user->get_email($userid));
+        $stmt = static::$mysqli->prepare("UPDATE users SET verification_key=?, email_verified=0 WHERE id=?");
+        $stmt->bind_param("si", $key, $userid);
+        $stmt->execute();
+        $stmt->close();
+        return $key;
+    }
+
+    private function emailVerified(int $userid): int
+    {
+        return (int) static::$mysqli->query("SELECT email_verified FROM users WHERE id=$userid")->fetch_object()->email_verified;
+    }
+
+    /**
+     * @test
+     */
+    public function verify_email_accepts_the_key_sent_to_the_current_address(): void
+    {
+        $reg = $this->registerTestUser($this->uniqueUsername());
+        $key = $this->storeVerificationKey($reg['userid']);
+
+        $this->assertTrue($this->user->verify_email($key)['success']);
+        $this->assertSame(1, $this->emailVerified($reg['userid']));
+        $this->assertSame('Email already verified', $this->user->verify_email($key)['message']);
+    }
+
+    /**
+     * @test
+     */
+    public function verify_email_refuses_a_key_sent_to_a_previous_address(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $key = $this->storeVerificationKey($reg['userid']);
+
+        $result = $this->user->change_email($reg['userid'], $username . '.victim@example.test', 'Correct1!');
+        $this->assertTrue($result['success'], $result['message'] ?? '');
+
+        $this->assertFalse($this->user->verify_email($key)['success']);
+        $this->assertSame(0, $this->emailVerified($reg['userid']));
+    }
+
+    // -------------------------------------------------------------------------
     // change_email()
     // -------------------------------------------------------------------------
 
@@ -289,6 +356,36 @@ class UserModelIntegrationTest extends TestCase
 
         $auth = $this->user->get_apikeys_from_login($username, 'Wrong1!');
         $this->assertFalse($auth['success']);
+    }
+
+    /**
+ * @test 
+*/
+    public function get_apikeys_from_login_omits_write_key_for_read_only_account(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $this->user->set_access($reg['userid'], 1);
+
+        $auth = $this->user->get_apikeys_from_login($username, 'Correct1!');
+        $this->assertTrue($auth['success']);
+        $this->assertSame($reg['apikey_read'], $auth['apikey_read']);
+        $this->assertArrayNotHasKey('apikey_write', $auth);
+    }
+
+    /**
+ * @test 
+*/
+    public function get_apikeys_from_login_refuses_disabled_account(): void
+    {
+        $username = $this->uniqueUsername();
+        $reg = $this->registerTestUser($username, 'Correct1!');
+        $this->user->set_access($reg['userid'], 0);
+
+        $auth = $this->user->get_apikeys_from_login($username, 'Correct1!');
+        $this->assertFalse($auth['success']);
+        $this->assertArrayNotHasKey('apikey_read', $auth);
+        $this->assertArrayNotHasKey('apikey_write', $auth);
     }
 
     // -------------------------------------------------------------------------

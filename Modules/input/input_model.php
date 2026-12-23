@@ -703,6 +703,10 @@ class Input
         $userid = (int) $userid;
         $id = (int) $id;
 
+        if (!$this->access($userid, $id)) {
+            return array('success'=>false, 'message'=>'Input does not exist');
+        }
+
         $result = $process_class->validate_processlist($userid, $id, $processlist, 0); // 0 = input context
         if (!$result['success']) return $result;
         $processlist_out = $result['processlist'];

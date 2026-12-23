@@ -415,7 +415,7 @@ class Process
                 $arg_types = array(array("type" => ProcessArg::NONE));
             }
 
-            $args = $inputprocess['args']; // Get the args from the input process
+            $args = array_values($inputprocess['args']); // Get the args from the input process
 
             // Validate number of args against arg_types
             if (count($args) !== count($arg_types)) {
@@ -429,7 +429,10 @@ class Process
                 if (!$arg_validate_result['success']) {
                     return $arg_validate_result;
                 }
+                // Store the value that was checked, not the one that was sent
+                $args[$i] = $arg_validate_result['arg'];
             }
+            $processlist[$index]['args'] = $args;
         }
 
         $processlist_out = $this->encode_processlist($processlist); // Encode the process list to a string
@@ -439,6 +442,9 @@ class Process
 
     /**
      * Helper method for validate_processlist: Validate an argument against its type.
+     *
+     * Returns the value to store. The encoded process list uses , and : as
+     * separators, so only the checked value may be stored, not the one sent.
      *
      * @param int $userid The user ID.
      * @param mixed $arg The argument to validate.
@@ -455,6 +461,7 @@ class Process
                 if (!$this->arg_access("feeds", $userid, $feedid)) {
                     return array('success' => false, 'message' => tr("Invalid feed"));
                 }
+                $arg = $feedid;
                 break;
 
             case ProcessArg::INPUTID:
@@ -462,6 +469,7 @@ class Process
                 if (!$this->arg_access("input", $userid, $inputid)) {
                     return array('success' => false, 'message' => tr("Invalid input"));
                 }
+                $arg = $inputid;
                 break;
 
             case ProcessArg::VALUE:
@@ -481,16 +489,16 @@ class Process
                 if (!$this->arg_access("schedule", $userid, $scheduleid)) {
                     return array('success' => false, 'message' => 'Invalid schedule');
                 }
+                $arg = $scheduleid;
                 break;
 
             case ProcessArg::NONE:
             default:
-                // TODO: unused?
-                $arg = false;
+                $arg = 0; // Not used, 0 is what the interface sends
                 break;
         }
 
-        return array('success' => true, 'message' => 'Arg is valid');
+        return array('success' => true, 'message' => 'Arg is valid', 'arg' => $arg);
     }
 
     /**
